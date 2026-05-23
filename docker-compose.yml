@@ -1,0 +1,10 @@
+services:
+  gateway:
+    build: .
+    container_name: llm-gateway
+    ports:
+      - "4300:8000"
+    env_file: .env
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
