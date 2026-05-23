@@ -2,16 +2,15 @@ import httpx
 from typing import AsyncIterator
 
 from fastapi import HTTPException
-from .config import PROVIDERS
+from .registry import Provider
 
 
 async def forward_request(
-    provider: str, payload: dict, stream: bool = False
+    provider: Provider, payload: dict, stream: bool = False
 ) -> dict | AsyncIterator[str]:
-    cfg = PROVIDERS[provider]
-    url = f"{cfg['base_url']}/chat/completions"
+    url = f"{provider.base_url}/chat/completions"
     headers = {
-        "Authorization": f"Bearer {cfg['api_key']}",
+        "Authorization": f"Bearer {provider.api_key}",
         "Content-Type": "application/json",
     }
 
@@ -21,10 +20,9 @@ async def forward_request(
     async with httpx.AsyncClient(timeout=120.0) as client:
         resp = await client.post(url, json=payload, headers=headers)
         if resp.status_code >= 400:
-            raise HTTPException(
-                status_code=resp.status_code,
-                detail=resp.json() if resp.headers.get("content-type", "").startswith("application/json") else resp.text,
-            )
+            ct = resp.headers.get("content-type", "")
+            detail = resp.json() if "json" in ct else resp.text
+            raise HTTPException(status_code=resp.status_code, detail=detail)
         return resp.json()
 
 

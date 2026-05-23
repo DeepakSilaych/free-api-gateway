@@ -1,21 +1,28 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request, HTTPException, Depends
-from fastapi.responses import StreamingResponse, JSONResponse
+from fastapi.responses import StreamingResponse, JSONResponse, HTMLResponse
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
-from .config import PROVIDERS, GATEWAY_API_KEY, DEFAULT_PROVIDER, get_provider_for_model
+from .config import GATEWAY_API_KEY, DEFAULT_PROVIDER
+from .registry import registry
 from .rate_limiter import limiter
 from .providers import forward_request
 
-
+STATIC_DIR = Path(__file__).parent / "static"
 security = HTTPBearer()
+_html_cache: str | None = None
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    for name, cfg in PROVIDERS.items():
-        limiter.configure(name, cfg["rpm"])
+    registry.load()
+    for name, provider in registry.providers.items():
+        limiter.configure(name, provider.rpm)
+    global _html_cache
+    raw = (STATIC_DIR / "index.html").read_text()
+    _html_cache = raw.replace("__GATEWAY_KEY__", GATEWAY_API_KEY)
     yield
 
 
@@ -28,44 +35,31 @@ def _auth(creds: HTTPAuthorizationCredentials = Depends(security)) -> str:
     return creds.credentials
 
 
-def _resolve(model: str) -> tuple[str, str]:
-    if "/" in model:
-        provider, model_name = model.split("/", 1)
-        return provider, model_name
-    provider = get_provider_for_model(model)
-    if provider:
-        return provider, model
-    return DEFAULT_PROVIDER, model
+@app.get("/", response_class=HTMLResponse)
+async def playground():
+    return _html_cache
 
 
 @app.post("/v1/chat/completions")
 async def chat_completions(request: Request, _: str = Depends(_auth)):
     body = await request.json()
-    model = body.get("model", PROVIDERS[DEFAULT_PROVIDER]["default_model"])
-    stream = body.get("stream", False)
+    raw_model = body.get("model", "")
 
-    provider, actual_model = _resolve(model)
+    try:
+        provider, model = registry.resolve(raw_model, DEFAULT_PROVIDER)
+    except KeyError as e:
+        raise HTTPException(400, str(e))
 
-    if provider not in PROVIDERS:
-        raise HTTPException(400, f"Unknown provider: {provider}")
+    if not await limiter.acquire(provider.name, timeout=120.0):
+        raise HTTPException(429, f"Rate limit exceeded for {provider.name}")
 
-    cfg = PROVIDERS[provider]
-    if not cfg.get("api_key"):
-        raise HTTPException(503, f"Provider {provider} not configured")
+    body["model"] = model
 
-    if not await limiter.acquire(provider, timeout=120.0):
-        raise HTTPException(429, f"Rate limit exceeded for {provider}")
-
-    body["model"] = actual_model
-
-    if stream:
+    if body.get("stream", False):
         gen = forward_request(provider, body, stream=True)
-        return StreamingResponse(
-            _sse_wrap(gen), media_type="text/event-stream"
-        )
+        return StreamingResponse(_sse_wrap(gen), media_type="text/event-stream")
 
-    result = await forward_request(provider, body, stream=False)
-    return JSONResponse(result)
+    return JSONResponse(await forward_request(provider, body, stream=False))
 
 
 async def _sse_wrap(gen):
@@ -75,13 +69,7 @@ async def _sse_wrap(gen):
 
 @app.get("/v1/models")
 async def list_models(_: str = Depends(_auth)):
-    data = []
-    for name, cfg in PROVIDERS.items():
-        if cfg.get("api_key"):
-            data.append(
-                {"id": f"{name}/{cfg['default_model']}", "object": "model", "owned_by": name}
-            )
-    return {"object": "list", "data": data}
+    return {"object": "list", "data": registry.list_models()}
 
 
 @app.get("/health")
@@ -93,6 +81,5 @@ async def health():
 async def stats(_: str = Depends(_auth)):
     return {
         name: limiter.stats(name)
-        for name in PROVIDERS
-        if PROVIDERS[name].get("api_key")
+        for name in registry.providers
     }

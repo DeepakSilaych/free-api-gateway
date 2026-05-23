@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>gateway ~ deepak</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#050505;--surface:#0c0c0c;--card:#111;--border:#1a1a1a;
+  --text:#ccc;--dim:#555;--faint:#333;
+  --amber:#f59e0b;--amber-dim:#78350f;--amber-glow:rgba(245,158,11,0.08);
+  --red:#ef4444;--green:#22c55e;
+  --mono:'JetBrains Mono',monospace;--sans:'Inter',sans-serif;
+}
+html,body{height:100%;font-family:var(--sans);background:var(--bg);color:var(--text);overflow:hidden}
+
+body{display:grid;grid-template-columns:280px 1fr;grid-template-rows:1fr}
+
+.sidebar{
+  background:var(--surface);border-right:1px solid var(--border);
+  display:flex;flex-direction:column;padding:0;overflow-y:auto;
+}
+.sidebar::-webkit-scrollbar{width:0}
+
+.brand{
+  padding:28px 24px 20px;border-bottom:1px solid var(--border);
+}
+.brand h1{
+  font-family:var(--mono);font-size:13px;font-weight:500;color:var(--amber);
+  letter-spacing:0.04em;
+}
+.brand p{font-size:11px;color:var(--dim);margin-top:6px;font-family:var(--mono)}
+
+.panel{padding:20px 24px;border-bottom:1px solid var(--border)}
+.panel-title{
+  font-family:var(--mono);font-size:10px;font-weight:600;color:var(--dim);
+  text-transform:uppercase;letter-spacing:0.12em;margin-bottom:14px;
+}
+
+.model-grid{display:flex;flex-direction:column;gap:6px}
+.model-opt{
+  padding:10px 12px;border-radius:8px;cursor:pointer;
+  border:1px solid transparent;transition:all 0.15s;
+  display:flex;align-items:center;gap:10px;
+}
+.model-opt:hover{background:var(--card);border-color:var(--border)}
+.model-opt.active{background:var(--amber-glow);border-color:var(--amber-dim)}
+.model-opt .provider{
+  font-family:var(--mono);font-size:9px;font-weight:600;
+  padding:3px 6px;border-radius:4px;text-transform:uppercase;letter-spacing:0.08em;
+  background:var(--faint);color:var(--dim);flex-shrink:0;
+}
+.model-opt.active .provider{background:var(--amber-dim);color:var(--amber)}
+.model-opt .mname{font-size:12px;color:var(--text);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.model-opt.active .mname{color:var(--amber)}
+
+.param-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.param-row:last-child{margin-bottom:0}
+.param-label{font-size:12px;color:var(--dim)}
+.param-val{font-family:var(--mono);font-size:12px;color:var(--amber);min-width:40px;text-align:right}
+input[type=range]{
+  -webkit-appearance:none;width:100%;height:4px;border-radius:2px;
+  background:var(--faint);outline:none;margin:8px 0 0;
+}
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;width:14px;height:14px;border-radius:50%;
+  background:var(--amber);cursor:pointer;border:2px solid var(--bg);
+}
+
+.sys-prompt{
+  width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);
+  font-family:var(--mono);font-size:11px;line-height:1.6;
+  padding:10px 12px;border-radius:8px;resize:vertical;min-height:70px;max-height:140px;outline:none;
+}
+.sys-prompt:focus{border-color:var(--amber-dim)}
+.sys-prompt::placeholder{color:var(--faint)}
+
+.rate-bar{margin-top:auto;padding:20px 24px;border-top:1px solid var(--border)}
+.rate-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.rate-row:last-child{margin-bottom:0}
+.rate-provider{font-family:var(--mono);font-size:10px;color:var(--dim);text-transform:uppercase}
+.rate-meter{width:80px;height:4px;border-radius:2px;background:var(--faint);overflow:hidden}
+.rate-fill{height:100%;border-radius:2px;background:var(--green);transition:width 0.5s}
+.rate-fill.warn{background:var(--amber)}
+.rate-fill.hot{background:var(--red)}
+.rate-nums{font-family:var(--mono);font-size:10px;color:var(--dim)}
+
+.main{display:flex;flex-direction:column;overflow:hidden}
+
+.thread{
+  flex:1;overflow-y:auto;padding:40px 32px;
+  display:flex;flex-direction:column;
+}
+.thread::-webkit-scrollbar{width:6px}
+.thread::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+
+.empty-state{
+  flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;
+}
+.empty-state .glyph{
+  font-size:48px;opacity:0.15;
+}
+.empty-state p{font-family:var(--mono);font-size:12px;color:var(--faint);text-align:center;line-height:1.8}
+.empty-state kbd{
+  display:inline-block;padding:2px 8px;border-radius:4px;
+  background:var(--card);border:1px solid var(--border);
+  font-family:var(--mono);font-size:11px;color:var(--dim);
+}
+
+.messages{display:flex;flex-direction:column;gap:24px;max-width:700px;width:100%;margin:0 auto}
+
+.msg-block{display:flex;flex-direction:column;gap:4px}
+.msg-role{
+  font-family:var(--mono);font-size:10px;font-weight:600;
+  text-transform:uppercase;letter-spacing:0.1em;
+}
+.msg-role.you{color:var(--amber)}
+.msg-role.ai{color:var(--dim)}
+.msg-body{
+  font-size:14px;line-height:1.8;white-space:pre-wrap;word-break:break-word;
+  padding:14px 0;
+}
+.msg-body.ai-body{color:var(--text)}
+.msg-body.you-body{color:#999}
+.msg-footer{
+  font-family:var(--mono);font-size:10px;color:var(--faint);
+  display:flex;gap:16px;
+}
+.msg-footer span{display:flex;align-items:center;gap:4px}
+
+.cursor-blink{display:inline-block;width:2px;height:14px;background:var(--amber);animation:blink 0.8s infinite;vertical-align:text-bottom;margin-left:2px}
+@keyframes blink{0%,50%{opacity:1}51%,100%{opacity:0}}
+
+.divider{height:1px;background:var(--border);margin:8px 0;max-width:700px;width:100%;align-self:center}
+
+.input-dock{
+  padding:20px 32px 28px;border-top:1px solid var(--border);
+  background:linear-gradient(to top,var(--surface),transparent);
+}
+.input-box{
+  max-width:700px;margin:0 auto;position:relative;
+}
+.input-box textarea{
+  width:100%;background:var(--card);border:1px solid var(--border);
+  color:var(--text);font-family:var(--sans);font-size:14px;line-height:1.6;
+  padding:16px 60px 16px 18px;border-radius:14px;resize:none;
+  min-height:54px;max-height:200px;outline:none;
+  transition:border-color 0.2s,box-shadow 0.2s;
+}
+.input-box textarea:focus{
+  border-color:var(--amber-dim);
+  box-shadow:0 0 0 3px var(--amber-glow),0 8px 32px rgba(0,0,0,0.4);
+}
+.input-box textarea::placeholder{color:var(--faint)}
+.send-btn{
+  position:absolute;right:10px;bottom:10px;
+  width:36px;height:36px;border-radius:10px;border:none;
+  background:var(--amber);color:var(--bg);cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  transition:transform 0.1s,opacity 0.15s;
+}
+.send-btn:hover{transform:scale(1.08)}
+.send-btn:active{transform:scale(0.95)}
+.send-btn:disabled{opacity:0.2;cursor:not-allowed;transform:none}
+.send-btn svg{width:16px;height:16px}
+
+.clear-btn{
+  position:absolute;left:-44px;bottom:14px;
+  width:28px;height:28px;border-radius:8px;border:1px solid var(--border);
+  background:transparent;color:var(--dim);cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  transition:all 0.15s;
+}
+.clear-btn:hover{border-color:var(--red);color:var(--red)}
+.clear-btn svg{width:14px;height:14px}
+
+@media(max-width:768px){
+  body{grid-template-columns:1fr}
+  .sidebar{display:none}
+  .input-box{padding-left:0}
+  .clear-btn{display:none}
+}
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="brand">
+    <h1>> gateway</h1>
+    <p>deepak's llm proxy</p>
+  </div>
+
+  <div class="panel">
+    <div class="panel-title">Model</div>
+    <div class="model-grid" id="modelGrid"></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-title">Parameters</div>
+    <div class="param-row">
+      <span class="param-label">Temperature</span>
+      <span class="param-val" id="tempVal">0.7</span>
+    </div>
+    <input type="range" id="temp" min="0" max="2" step="0.1" value="0.7">
+    <div class="param-row" style="margin-top:16px">
+      <span class="param-label">Max tokens</span>
+      <span class="param-val" id="tokVal">512</span>
+    </div>
+    <input type="range" id="maxTok" min="32" max="4096" step="32" value="512">
+  </div>
+
+  <div class="panel">
+    <div class="panel-title">System</div>
+    <textarea class="sys-prompt" id="sysPrompt" placeholder="You are a helpful assistant..." rows="3"></textarea>
+  </div>
+
+  <div class="rate-bar" id="rateBar"></div>
+</aside>
+
+<main class="main">
+  <div class="thread" id="thread">
+    <div class="empty-state" id="emptyState">
+      <div class="glyph">~</div>
+      <p>your private llm endpoint<br><kbd>Enter</kbd> to send &middot; <kbd>Shift+Enter</kbd> new line</p>
+    </div>
+  </div>
+  <div class="input-dock">
+    <div class="input-box">
+      <button class="clear-btn" id="clearBtn" title="Clear chat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m2 0v14a2 2 0 01-2 2H8a2 2 0 01-2-2V6h12z"/></svg>
+      </button>
+      <textarea id="prompt" rows="1" placeholder="Ask anything..." autofocus></textarea>
+      <button class="send-btn" id="sendBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+      </button>
+    </div>
+  </div>
+</main>
+
+<script>
+const KEY = '__GATEWAY_KEY__';
+const thread = document.getElementById('thread');
+const prompt = document.getElementById('prompt');
+const sendBtn = document.getElementById('sendBtn');
+const clearBtn = document.getElementById('clearBtn');
+const modelGrid = document.getElementById('modelGrid');
+const tempSlider = document.getElementById('temp');
+const tokSlider = document.getElementById('maxTok');
+const tempVal = document.getElementById('tempVal');
+const tokVal = document.getElementById('tokVal');
+const sysPrompt = document.getElementById('sysPrompt');
+const rateBar = document.getElementById('rateBar');
+const emptyState = document.getElementById('emptyState');
+
+let selectedModel = '';
+let history = [];
+let busy = false;
+
+tempSlider.oninput = () => tempVal.textContent = parseFloat(tempSlider.value).toFixed(1);
+tokSlider.oninput = () => tokVal.textContent = tokSlider.value;
+
+async function loadModels() {
+  try {
+    const r = await fetch('/v1/models', { headers: { Authorization: `Bearer ${KEY}` } });
+    const d = await r.json();
+    modelGrid.innerHTML = '';
+    const groups = {};
+    d.data.forEach(m => {
+      const [prov, ...rest] = m.id.split('/');
+      if (!groups[prov]) groups[prov] = [];
+      groups[prov].push({ id: m.id, name: rest.join('/') });
+    });
+    let first = true;
+    Object.entries(groups).forEach(([prov, models]) => {
+      const hdr = document.createElement('div');
+      hdr.style.cssText = 'font-family:var(--mono);font-size:9px;color:var(--faint);text-transform:uppercase;letter-spacing:0.1em;padding:8px 0 4px;';
+      if (modelGrid.children.length > 0) hdr.style.marginTop = '8px';
+      hdr.textContent = prov;
+      modelGrid.appendChild(hdr);
+      models.forEach(m => {
+        const div = document.createElement('div');
+        div.className = 'model-opt' + (first ? ' active' : '');
+        div.dataset.id = m.id;
+        div.innerHTML = '<span class="mname">' + m.name + '</span>';
+        div.onclick = () => selectModel(m.id, div);
+        modelGrid.appendChild(div);
+        if (first) { selectedModel = m.id; first = false; }
+      });
+    });
+  } catch {}
+}
+
+function selectModel(id, el) {
+  selectedModel = id;
+  modelGrid.querySelectorAll('.model-opt').forEach(e => e.classList.remove('active'));
+  el.classList.add('active');
+}
+
+async function loadStats() {
+  try {
+    const r = await fetch('/stats', { headers: { Authorization: `Bearer ${KEY}` } });
+    const d = await r.json();
+    rateBar.innerHTML = '<div class="panel-title">Rate Limits</div>' +
+      Object.entries(d).map(([name, s]) => {
+        const pct = Math.round((s.used_last_60s / s.rpm_limit) * 100);
+        const cls = pct > 80 ? 'hot' : pct > 50 ? 'warn' : '';
+        return `<div class="rate-row">
+          <span class="rate-provider">${name}</span>
+          <div class="rate-meter"><div class="rate-fill ${cls}" style="width:${pct}%"></div></div>
+          <span class="rate-nums">${s.used_last_60s}/${s.rpm_limit}</span>
+        </div>`;
+      }).join('');
+  } catch {}
+}
+
+function addBlock(role, text, meta) {
+  if (emptyState) emptyState.remove();
+  const wrap = document.createElement('div');
+  wrap.className = 'msg-block';
+
+  const label = document.createElement('div');
+  label.className = 'msg-role ' + (role === 'user' ? 'you' : 'ai');
+  label.textContent = role === 'user' ? 'you' : 'ai';
+  wrap.appendChild(label);
+
+  const body = document.createElement('div');
+  body.className = 'msg-body ' + (role === 'user' ? 'you-body' : 'ai-body');
+  body.textContent = text;
+  wrap.appendChild(body);
+
+  if (meta) {
+    const foot = document.createElement('div');
+    foot.className = 'msg-footer';
+    foot.innerHTML = meta;
+    wrap.appendChild(foot);
+  }
+
+  const msgs = thread.querySelector('.messages') || (() => {
+    const m = document.createElement('div');
+    m.className = 'messages';
+    thread.appendChild(m);
+    return m;
+  })();
+
+  if (msgs.children.length > 0) {
+    const div = document.createElement('div');
+    div.className = 'divider';
+    msgs.appendChild(div);
+  }
+
+  msgs.appendChild(wrap);
+  thread.scrollTop = thread.scrollHeight;
+  return body;
+}
+
+async function send() {
+  const text = prompt.value.trim();
+  if (!text || busy) return;
+  busy = true;
+  sendBtn.disabled = true;
+
+  addBlock('user', text);
+  history.push({ role: 'user', content: text });
+
+  prompt.value = '';
+  prompt.style.height = 'auto';
+
+  const messages = [];
+  const sys = sysPrompt.value.trim();
+  if (sys) messages.push({ role: 'system', content: sys });
+  messages.push(...history);
+
+  const bodyEl = addBlock('assistant', '');
+  bodyEl.innerHTML = '<span class="cursor-blink"></span>';
+  const t0 = performance.now();
+
+  try {
+    const r = await fetch('/v1/chat/completions', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: selectedModel,
+        messages,
+        temperature: parseFloat(tempSlider.value),
+        max_tokens: parseInt(tokSlider.value),
+        stream: false,
+      }),
+    });
+    const d = await r.json();
+    if (!r.ok) {
+      bodyEl.textContent = typeof d.detail === "string" ? d.detail : (d.detail?.error?.message || d.detail?.error || d.detail?.code || JSON.stringify(d.detail || d));
+      bodyEl.style.color = 'var(--red)';
+      return;
+    }
+
+    const content = d.choices[0].message.content;
+    const ms = Math.round(performance.now() - t0);
+    const tok = d.usage?.total_tokens || '?';
+    const cTok = d.usage?.completion_tokens || '?';
+
+    bodyEl.textContent = content;
+    history.push({ role: 'assistant', content });
+
+    const parent = bodyEl.parentElement;
+    const foot = document.createElement('div');
+    foot.className = 'msg-footer';
+    foot.innerHTML = `<span>${selectedModel}</span><span>${cTok} tok</span><span>${ms}ms</span>`;
+    parent.appendChild(foot);
+    loadStats();
+  } catch (e) {
+    bodyEl.textContent = e.message;
+    bodyEl.style.color = 'var(--red)';
+  } finally {
+    busy = false;
+    sendBtn.disabled = false;
+    prompt.focus();
+    thread.scrollTop = thread.scrollHeight;
+  }
+}
+
+sendBtn.onclick = send;
+prompt.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } };
+prompt.oninput = () => { prompt.style.height = 'auto'; prompt.style.height = Math.min(prompt.scrollHeight, 200) + 'px'; };
+
+clearBtn.onclick = () => {
+  history = [];
+  const msgs = thread.querySelector('.messages');
+  if (msgs) msgs.remove();
+  const es = document.createElement('div');
+  es.className = 'empty-state';
+  es.id = 'emptyState';
+  es.innerHTML = '<div class="glyph">~</div><p>your private llm endpoint<br><kbd>Enter</kbd> to send &middot; <kbd>Shift+Enter</kbd> new line</p>';
+  thread.appendChild(es);
+};
+
+loadModels();
+loadStats();
+setInterval(loadStats, 15000);
+</script>
+</body>
+</html>
