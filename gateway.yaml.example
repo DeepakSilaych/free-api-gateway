@@ -1,0 +1,66 @@
+# LLM Gateway configuration
+#
+# Copy to gateway.yaml and edit. ${VAR} anywhere expands to the environment
+# variable VAR (empty string if unset). Keys that expand to empty are dropped,
+# so you can list optional keys freely.
+
+gateway:
+  # Client keys that may call this gateway, each with its own request budget.
+  client_keys:
+    - key: ${GATEWAY_API_KEY}
+      name: default
+      rpm: 300
+    # - key: sk-my-second-app
+    #   name: side-project
+    #   rpm: 60
+
+  default_provider: groq
+
+  # Optional. Set to share rate-limit state across multiple gateway
+  # replicas/workers. Leave empty for single-instance in-memory limiting.
+  redis_url: ${REDIS_URL}
+
+  request_timeout: 120
+
+providers:
+  groq:
+    base_url: https://api.groq.com/openai/v1
+    # Multiple keys are rotated round-robin; each key gets the full
+    # `limits` budget, so 3 keys = 3x throughput.
+    keys:
+      - ${GROQ_API_KEY}
+      - ${GROQ_API_KEY_2}
+      - ${GROQ_API_KEY_3}
+    limits:
+      rpm: 30        # requests/minute per key
+      rpd: 14400     # requests/day per key (optional)
+    cooldown_seconds: 60   # bench a key after upstream 429/401
+    fallback: gemini       # provider to try when all keys are exhausted
+    models:
+      - llama-3.3-70b-versatile
+      - llama-3.1-8b-instant
+      - qwen/qwen-3-32b
+      - meta-llama/llama-4-scout-17b-16e-instruct
+      - meta-llama/llama-4-maverick-17b-128e-instruct
+      - openai/gpt-oss-20b
+
+  gemini:
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai
+    keys:
+      - ${GEMINI_API_KEY}
+    limits:
+      rpm: 15
+      rpd: 1000
+    models:
+      - gemini-2.5-flash
+      - gemini-2.5-pro
+
+  ollama:
+    base_url: ${OLLAMA_BASE_URL:-http://localhost:11434/v1}
+    keys:
+      - ${OLLAMA_API_KEY:-ollama}
+    limits:
+      rpm: 999
+    models:
+      - qwen3:8b
+      - llama3.1:8b
