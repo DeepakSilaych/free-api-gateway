@@ -1,110 +1,109 @@
 # LLM Gateway
 
-A self-hosted OpenAI-compatible API proxy that sits between your apps and LLM providers. One endpoint, multiple providers, shared rate limiting.
+Self-hosted OpenAI-compatible gateway that pools free-tier API keys across providers. One endpoint, many providers, many keys per provider — with rotation, rate limiting, failover, and a management dashboard.
 
-## Why
+## Features
 
-- Use a single API endpoint across all your projects
-- Rate limiting handled centrally — no project can burn through your free tier
-- Swap providers without changing client code
-- Built-in web playground at the root URL
+- **Key rotation** — N keys per provider, round-robin, each with its own rpm/rpd budget. 3 Groq keys = 3× throughput.
+- **YAML config** — providers, keys, limits, and routing in `gateway.yaml` with `${ENV}` secret interpolation. Hot-reload from the dashboard.
+- **Rate limiting** — sliding-window per upstream key (rpm + rpd) and per client key.
+- **Failover** — upstream 429/5xx retries the next key; a key that 429s is benched for a cooldown; when a provider's keys are exhausted, requests fall through to its `fallback` provider.
+- **Scales horizontally** — set `REDIS_URL` and run any number of workers/replicas; rate-limit state is shared atomically (Lua on Redis sorted sets).
+- **Dashboard** — live per-key usage bars, cooldowns, request/error/token counters, client budgets, config reload, plus a chat playground.
 
-## Providers
+## Architecture
 
-| Provider | Status | Models |
-|----------|--------|--------|
-| **Groq** | Production | llama-3.3-70b-versatile, llama-3.1-8b-instant, qwen-3-32b, llama-4-scout, llama-4-maverick, gpt-oss-20b |
-| **Gemini** | Ready | gemini-2.5-flash, gemini-2.5-pro |
-| **Ollama** | Ready | Any local model |
-
-Providers auto-enable when their API key is set in `.env`. No code changes needed.
-
-## Adding a Provider
-
-Add an entry to `PROVIDER_SPECS` in `llm_gateway/registry.py`:
-
-```python
-"openrouter": {
-    "env_key": "OPENROUTER_API_KEY",
-    "base_url": "https://openrouter.ai/api/v1",
-    "rpm_env": "OPENROUTER_RPM",
-    "rpm_default": 60,
-    "models": ["meta-llama/llama-3.3-70b", "..."],
-},
+```
+                    ┌────────────────────────── gateway ──────────────────────────┐
+ client ──auth──▶   │ main.py ─▶ registry.resolve(model) ─▶ proxy.dispatch        │
+ (client_keys,      │              │                          │                   │
+  per-client rpm)   │              ▼                          ▼                   │
+                    │        model → provider        fallback chain: groq→gemini  │
+                    │                                  │                          │
+                    │                          keypool.acquire()  ── round-robin, │
+                    │                                  │             skip cooling │
+                    │                                  ▼                          │
+                    │                          ratelimit backend                  │
+                    │                          (memory | redis, rpm+rpd per key)  │
+                    └──────────────────────────────────┬──────────────────────────┘
+                                                       ▼
+                                        upstream (Groq / Gemini / Ollama / …)
 ```
 
-Then add `OPENROUTER_API_KEY=xxx` to `.env`. Done.
+| Module | Responsibility |
+|---|---|
+| `config.py` | YAML load + `${ENV}` interpolation + validation (pydantic); legacy env-var fallback |
+| `registry.py` | model → provider routing, fallback chains |
+| `keypool.py` | round-robin key selection, per-key budgets, cooldowns |
+| `ratelimit.py` | sliding-window limiter — in-memory or Redis (atomic Lua) |
+| `proxy.py` | forwarding, retry across keys, provider failover, streaming |
+| `metrics.py` | requests / errors / tokens / latency per provider+model |
+| `main.py` | OpenAI-compatible API + admin API |
+| `static/index.html` | dashboard + playground |
 
 ## Setup
 
 ```bash
-cp .env.example .env
-# fill in your API keys
+cp .env.example .env            # secrets
+cp gateway.yaml.example gateway.yaml   # limits, keys, models, routing
 
-docker compose up -d --build
+docker compose up -d --build    # gateway (4 workers) + redis on :4300
 ```
 
-Gateway runs on port `4300`. Playground at `http://localhost:4300`.
+Dashboard at `http://localhost:4300` — paste your gateway key (stored in your browser only).
+
+Bare-metal instead: `uv run uvicorn llm_gateway.main:app --port 4300` (in-memory limiter, single worker — no Redis needed).
+
+## Configuration
+
+Everything lives in `gateway.yaml`:
+
+```yaml
+gateway:
+  client_keys:                 # who may call the gateway
+    - key: ${GATEWAY_API_KEY}
+      name: default
+      rpm: 300
+  default_provider: groq
+  redis_url: ${REDIS_URL}      # empty = in-memory (single instance)
+
+providers:
+  groq:
+    base_url: https://api.groq.com/openai/v1
+    keys:                      # round-robin; empty entries are dropped
+      - ${GROQ_API_KEY}
+      - ${GROQ_API_KEY_2}
+    limits: {rpm: 30, rpd: 14400}   # per key
+    cooldown_seconds: 60            # bench a key after upstream 429/401
+    fallback: gemini                # where to go when all keys are busy
+    models: [llama-3.3-70b-versatile, ...]
+```
+
+Providers enable themselves when they have at least one non-empty key. Edit the file and hit **reload config** in the dashboard (or `POST /admin/reload`) — no restart.
 
 ## API
 
-Standard OpenAI-compatible endpoints:
-
 ```bash
-# chat completions
+# chat completions (OpenAI-compatible, streaming supported)
 curl -X POST http://localhost:4300/v1/chat/completions \
   -H "Authorization: Bearer $GATEWAY_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"model": "groq/llama-3.3-70b-versatile", "messages": [{"role": "user", "content": "hello"}]}'
 
-# list models
-curl http://localhost:4300/v1/models \
-  -H "Authorization: Bearer $GATEWAY_API_KEY"
-
-# rate limit stats
-curl http://localhost:4300/stats \
-  -H "Authorization: Bearer $GATEWAY_API_KEY"
-
-# health check (no auth)
-curl http://localhost:4300/health
+curl http://localhost:4300/v1/models -H "Authorization: Bearer $GATEWAY_API_KEY"
+curl http://localhost:4300/admin/stats -H "Authorization: Bearer $GATEWAY_API_KEY"
+curl -X POST http://localhost:4300/admin/reload -H "Authorization: Bearer $GATEWAY_API_KEY"
+curl http://localhost:4300/health          # no auth
 ```
 
-### Model Selection
+Model selection: `groq/llama-3.3-70b-versatile` (explicit) · `llama-3.3-70b-versatile` (auto-resolved) · unknown → `default_provider`.
 
-```
-groq/llama-3.3-70b-versatile   → explicit provider/model
-llama-3.3-70b-versatile        → auto-resolved to groq
-anything-unknown               → routed to DEFAULT_PROVIDER
-```
+## Scaling
 
-## Architecture
-
-```
-llm_gateway/
-├── config.py        # env vars (gateway key, default provider)
-├── registry.py      # provider/model registry — add providers here
-├── rate_limiter.py   # sliding window rate limiter (per-provider)
-├── providers.py     # HTTP forwarding to upstream APIs
-├── main.py          # FastAPI routes
-└── static/
-    └── index.html   # web playground
-```
+- **One box:** leave `redis_url` empty — in-memory limiter, zero deps.
+- **Multiple workers / replicas:** set `REDIS_URL` (docker-compose does this). The limiter runs atomic Lua on Redis sorted sets, so key budgets hold exactly across any number of processes. The gateway itself is stateless — put replicas behind any load balancer.
+- Metrics counters are per-worker (dashboard-grade); export to Prometheus if you need exact cross-replica aggregation.
 
 ## Stack
 
-- **Python 3.12** / **FastAPI** / **httpx**
-- **uv** for dependency management
-- **Docker** for deployment
-
-## Environment Variables
-
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `GATEWAY_API_KEY` | Yes | Auth key for the gateway |
-| `DEFAULT_PROVIDER` | No | Fallback provider (default: `groq`) |
-| `GROQ_API_KEY` | No | Enables Groq provider |
-| `GROQ_RPM` | No | Groq rate limit (default: 30) |
-| `GEMINI_API_KEY` | No | Enables Gemini provider |
-| `GEMINI_RPM` | No | Gemini rate limit (default: 15) |
-| `OLLAMA_API_KEY` | No | Enables Ollama provider |
-| `OLLAMA_BASE_URL` | No | Ollama endpoint (default: `http://localhost:11434/v1`) |
+Python 3.12 · FastAPI · httpx · PyYAML · Redis (optional) · uv · Docker
