@@ -6,261 +6,593 @@
 <title>llm gateway</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js" defer></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 :root{
   --bg:#050505;--surface:#0c0c0c;--card:#111;--border:#1a1a1a;
-  --text:#ccc;--dim:#555;--faint:#333;
+  --text:#ddd;--dim:#666;--faint:#333;
   --amber:#f59e0b;--amber-dim:#78350f;--amber-glow:rgba(245,158,11,.08);
-  --red:#ef4444;--green:#22c55e;
+  --red:#ef4444;--green:#22c55e;--blue:#3b82f6;
   --mono:'JetBrains Mono',monospace;--sans:'Inter',sans-serif;
 }
-html,body{height:100%;font-family:var(--sans);background:var(--bg);color:var(--text)}
+html,body{height:100%;font-family:var(--sans);background:var(--bg);color:var(--text);font-size:13px}
 body{display:flex;flex-direction:column}
-
-header{display:flex;align-items:center;gap:24px;padding:16px 28px;border-bottom:1px solid var(--border);background:var(--surface)}
+header{display:flex;align-items:center;gap:20px;padding:12px 20px;border-bottom:1px solid var(--border);background:var(--surface)}
 header h1{font-family:var(--mono);font-size:13px;font-weight:500;color:var(--amber);letter-spacing:.04em}
-nav{display:flex;gap:4px}
-nav button{
-  font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;
-  background:none;border:1px solid transparent;color:var(--dim);padding:7px 14px;border-radius:6px;cursor:pointer;
-}
+nav{display:flex;gap:2px}
+nav button{font-family:var(--mono);font-size:11px;letter-spacing:.05em;text-transform:uppercase;background:none;border:1px solid transparent;color:var(--dim);padding:6px 12px;border-radius:4px;cursor:pointer}
 nav button.active{color:var(--amber);background:var(--amber-glow);border-color:var(--amber-dim)}
+nav button:hover:not(.active){color:var(--text)}
 .spacer{flex:1}
-#keybox{display:flex;gap:8px;align-items:center}
-#gwkey{background:var(--bg);border:1px solid var(--border);color:var(--text);font-family:var(--mono);
-  font-size:11px;padding:7px 10px;border-radius:6px;width:220px;outline:none}
-#gwkey:focus{border-color:var(--amber-dim)}
-.badge{font-family:var(--mono);font-size:10px;padding:4px 8px;border-radius:4px;background:var(--faint);color:var(--dim)}
-.badge.ok{background:rgba(34,197,94,.1);color:var(--green)}
-.badge.err{background:rgba(239,68,68,.1);color:var(--red)}
-
-main{flex:1;overflow-y:auto;padding:28px}
-.view{display:none;max-width:1100px;margin:0 auto}
-.view.active{display:block}
-
-/* ── dashboard ── */
-.stat-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:24px}
-.stat{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:16px}
-.stat .label{font-family:var(--mono);font-size:9px;text-transform:uppercase;letter-spacing:.12em;color:var(--dim);margin-bottom:8px}
-.stat .value{font-family:var(--mono);font-size:22px;color:var(--text)}
-.section-title{font-family:var(--mono);font-size:10px;font-weight:600;color:var(--dim);
-  text-transform:uppercase;letter-spacing:.12em;margin:26px 0 12px}
-.pcard{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:18px;margin-bottom:14px}
-.pcard .phead{display:flex;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap}
-.pcard .pname{font-family:var(--mono);font-size:13px;color:var(--amber)}
-.pcard .purl{font-family:var(--mono);font-size:10px;color:var(--dim)}
-.pcard .pfall{font-family:var(--mono);font-size:10px;color:var(--dim);margin-left:auto}
-.keyrow{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--border)}
-.keyrow .kid{font-family:var(--mono);font-size:11px;color:var(--text);width:110px}
-.bar{flex:1;height:6px;border-radius:3px;background:var(--faint);overflow:hidden}
-.bar i{display:block;height:100%;background:var(--amber);border-radius:3px;transition:width .4s}
-.bar i.hot{background:var(--red)}
-.keyrow .knum{font-family:var(--mono);font-size:10px;color:var(--dim);min-width:150px;text-align:right}
-.cool{font-family:var(--mono);font-size:9px;color:var(--red)}
-table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:11px}
-th{text-align:left;color:var(--dim);font-weight:500;font-size:9px;text-transform:uppercase;letter-spacing:.1em;padding:8px 10px;border-bottom:1px solid var(--border)}
-td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--text)}
-.actions{display:flex;gap:10px;margin-top:22px;align-items:center}
-.btn{font-family:var(--mono);font-size:11px;background:var(--amber-glow);border:1px solid var(--amber-dim);
-  color:var(--amber);padding:8px 16px;border-radius:6px;cursor:pointer}
-.btn:hover{background:rgba(245,158,11,.15)}
-.btn.ghost{background:none;border-color:var(--border);color:var(--dim)}
-.btn:disabled{opacity:.4;cursor:default}
-
-/* ── playground ── */
-.play{display:grid;grid-template-columns:250px 1fr;gap:20px;height:calc(100vh - 130px)}
-.play .side{display:flex;flex-direction:column;gap:14px}
-select,.sysbox{width:100%;background:var(--card);border:1px solid var(--border);color:var(--text);
-  font-family:var(--mono);font-size:11px;padding:9px 10px;border-radius:8px;outline:none}
-.sysbox{resize:vertical;min-height:80px;line-height:1.6}
-.chatwrap{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--border);border-radius:12px;overflow:hidden}
-#chat{flex:1;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:12px}
-.msg{max-width:85%;padding:10px 14px;border-radius:10px;font-size:13px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
-.msg.user{align-self:flex-end;background:var(--amber-glow);border:1px solid var(--amber-dim)}
-.msg.assistant{align-self:flex-start;background:var(--surface);border:1px solid var(--border)}
-.msg.err{align-self:flex-start;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.3);color:var(--red);font-family:var(--mono);font-size:11px}
-.inrow{display:flex;gap:10px;padding:14px;border-top:1px solid var(--border)}
-#prompt{flex:1;background:var(--bg);border:1px solid var(--border);color:var(--text);font-family:var(--sans);
-  font-size:13px;padding:10px 12px;border-radius:8px;outline:none;resize:none}
-#prompt:focus{border-color:var(--amber-dim)}
-.hint{font-family:var(--mono);font-size:10px;color:var(--faint);text-align:center;margin-top:40px}
+#tokbox{display:flex;gap:6px;align-items:center;font-family:var(--mono);font-size:11px;color:var(--dim)}
+#tokbox input{font-family:var(--mono);font-size:11px;background:var(--bg);border:1px solid var(--border);padding:4px 8px;color:var(--text);border-radius:4px;width:220px}
+#tokbox input:focus{outline:none;border-color:var(--amber-dim)}
+main{flex:1;overflow:auto;padding:20px}
+.panel{background:var(--card);border:1px solid var(--border);border-radius:6px;padding:16px;margin-bottom:16px}
+.panel h2{font-family:var(--mono);font-size:12px;color:var(--amber);text-transform:uppercase;letter-spacing:.05em;margin-bottom:12px;display:flex;align-items:center;gap:10px}
+.panel h2 .count{background:var(--amber-glow);color:var(--amber);padding:2px 8px;border-radius:10px;font-size:10px}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--border)}
+th{font-family:var(--mono);font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:.05em;font-weight:500}
+tr:hover{background:rgba(255,255,255,.02)}
+td.mono,.mono{font-family:var(--mono);font-size:11px}
+td.dim{color:var(--dim)}
+.badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:10px;font-family:var(--mono)}
+.badge-green{background:rgba(34,197,94,.1);color:var(--green);border:1px solid rgba(34,197,94,.3)}
+.badge-red{background:rgba(239,68,68,.1);color:var(--red);border:1px solid rgba(239,68,68,.3)}
+.badge-amber{background:var(--amber-glow);color:var(--amber);border:1px solid var(--amber-dim)}
+.badge-dim{background:var(--faint);color:var(--dim)}
+button.btn{font-family:var(--mono);font-size:11px;background:var(--surface);border:1px solid var(--border);color:var(--text);padding:6px 12px;border-radius:4px;cursor:pointer;text-transform:uppercase;letter-spacing:.05em}
+button.btn:hover{border-color:var(--amber-dim);color:var(--amber)}
+button.btn-primary{background:var(--amber-glow);border-color:var(--amber-dim);color:var(--amber)}
+button.btn-danger{color:var(--red);border-color:rgba(239,68,68,.3)}
+button.btn-danger:hover{background:rgba(239,68,68,.1)}
+button.btn-sm{padding:3px 8px;font-size:10px}
+input.field,select.field,textarea.field{font-family:var(--mono);font-size:12px;background:var(--bg);border:1px solid var(--border);color:var(--text);padding:6px 10px;border-radius:4px;width:100%}
+input.field:focus,select.field:focus,textarea.field:focus{outline:none;border-color:var(--amber-dim)}
+label{font-family:var(--mono);font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:.05em;display:block;margin-bottom:4px}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.actions{display:flex;gap:6px;justify-content:flex-end}
+.bar{height:6px;background:var(--faint);border-radius:3px;overflow:hidden;min-width:60px}
+.bar-fill{height:100%;background:var(--amber);transition:width .3s}
+.bar-fill.hot{background:var(--red)}
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.stat{background:var(--surface);border:1px solid var(--border);padding:12px;border-radius:4px}
+.stat-label{font-family:var(--mono);font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:.05em}
+.stat-value{font-family:var(--mono);font-size:20px;color:var(--amber);margin-top:4px}
+.stat-sub{font-family:var(--mono);font-size:11px;color:var(--dim);margin-top:2px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;z-index:100}
+.modal-body{background:var(--card);border:1px solid var(--border);border-radius:6px;padding:20px;min-width:400px;max-width:600px}
+.modal-body h3{font-family:var(--mono);font-size:12px;color:var(--amber);text-transform:uppercase;margin-bottom:14px}
+.toast{position:fixed;bottom:20px;right:20px;background:var(--card);border:1px solid var(--border);padding:10px 14px;border-radius:4px;font-family:var(--mono);font-size:12px;z-index:200}
+.toast.error{border-color:var(--red);color:var(--red)}
+.toast.success{border-color:var(--green);color:var(--green)}
+.playground{display:grid;grid-template-columns:1fr 300px;gap:16px;height:70vh}
+.chat-area{background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:16px;display:flex;flex-direction:column;overflow:hidden}
+.chat-log{flex:1;overflow-y:auto;font-family:var(--mono);font-size:12px}
+.chat-msg{padding:8px;border-bottom:1px solid var(--border)}
+.chat-msg.user{color:var(--amber)}
+.chat-msg.assistant{color:var(--text)}
+.chat-input{display:flex;gap:8px;margin-top:12px}
 </style>
 </head>
-<body>
+<body x-data="app()" x-init="init()">
 <header>
-  <h1>llm-gateway</h1>
+  <h1>◤ LLM_GATEWAY</h1>
   <nav>
-    <button id="tab-dash" class="active" onclick="show('dash')">dashboard</button>
-    <button id="tab-play" onclick="show('play')">playground</button>
+    <template x-for="t in tabs" :key="t">
+      <button @click="tab=t" :class="{active:tab===t}" x-text="t"></button>
+    </template>
   </nav>
   <div class="spacer"></div>
-  <div id="keybox">
-    <span id="conn" class="badge">no key</span>
-    <input id="gwkey" type="password" placeholder="gateway api key" autocomplete="off">
+  <div id="tokbox">
+    <span>admin token</span>
+    <input type="password" x-model="token" @input="saveToken()" placeholder="paste $GATEWAY_ADMIN_TOKEN">
+    <span x-show="tokenOk" class="badge badge-green">ok</span>
+    <span x-show="!tokenOk && token" class="badge badge-red">bad</span>
   </div>
 </header>
-
 <main>
-  <!-- ── DASHBOARD ── -->
-  <div id="view-dash" class="view active">
-    <div class="stat-row" id="statrow"></div>
-    <div class="section-title">providers &amp; keys</div>
-    <div id="providers"><div class="hint">enter your gateway key to load stats</div></div>
-    <div class="section-title">client keys</div>
-    <table id="clients"><thead><tr><th>name</th><th>key</th><th>rpm used</th><th>rpm limit</th></tr></thead><tbody></tbody></table>
-    <div class="actions">
-      <button class="btn" onclick="reloadConfig()">reload config</button>
-      <button class="btn ghost" onclick="refresh()">refresh</button>
-      <span class="badge" id="backend"></span>
+  <!-- PROVIDERS TAB -->
+  <div x-show="tab==='providers'">
+    <div class="panel">
+      <h2>Add provider</h2>
+      <div class="form-grid">
+        <div><label>Name</label><input class="field" x-model="newProv.name" placeholder="groq"></div>
+        <div><label>Adapter</label>
+          <select class="field" x-model="newProv.adapter_type">
+            <option>openai</option><option>anthropic</option><option>gemini</option><option>groq</option><option>ollama</option>
+          </select>
+        </div>
+        <div><label>Base URL</label><input class="field" x-model="newProv.base_url" placeholder="https://api.groq.com/openai/v1"></div>
+        <div><label>Cooldown (s)</label><input class="field" type="number" x-model.number="newProv.cooldown_seconds"></div>
+        <div><label>Fallback provider</label>
+          <select class="field" x-model="newProv.fallback_provider_id">
+            <option value="">(none)</option>
+            <template x-for="p in providers" :key="p.id"><option :value="p.id" x-text="p.name"></option></template>
+          </select>
+        </div>
+        <div style="display:flex;align-items:flex-end">
+          <button class="btn btn-primary" @click="createProvider()">+ Add provider</button>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Providers <span class="count" x-text="providers.length"></span></h2>
+      <table>
+        <thead><tr>
+          <th>Name</th><th>Adapter</th><th>Base URL</th><th>Keys</th><th>Models</th><th>Fallback</th><th>Status</th><th></th>
+        </tr></thead>
+        <tbody>
+          <template x-for="p in providers" :key="p.id">
+            <tr>
+              <td><strong x-text="p.name"></strong></td>
+              <td class="mono" x-text="p.adapter_type"></td>
+              <td class="mono dim" x-text="p.base_url"></td>
+              <td><button class="btn btn-sm" @click="openKeys(p)">manage</button></td>
+              <td><button class="btn btn-sm" @click="openModels(p)">manage</button></td>
+              <td class="mono dim" x-text="providerName(p.fallback_provider_id) || '—'"></td>
+              <td><span :class="p.enabled ? 'badge badge-green' : 'badge badge-dim'" x-text="p.enabled ? 'enabled' : 'off'"></span></td>
+              <td class="actions">
+                <button class="btn btn-sm" @click="toggleProvider(p)" x-text="p.enabled ? 'disable' : 'enable'"></button>
+                <button class="btn btn-sm btn-danger" @click="deleteProvider(p)">del</button>
+              </td>
+            </tr>
+          </template>
+          <tr x-show="providers.length===0"><td colspan="8" style="text-align:center;color:var(--dim);padding:24px">No providers yet</td></tr>
+        </tbody>
+      </table>
     </div>
   </div>
 
-  <!-- ── PLAYGROUND ── -->
-  <div id="view-play" class="view">
-    <div class="play">
-      <div class="side">
-        <div class="section-title" style="margin-top:0">model</div>
-        <select id="model"></select>
-        <div class="section-title">system prompt</div>
-        <textarea id="sys" class="sysbox" placeholder="(optional)"></textarea>
-        <button class="btn ghost" onclick="clearChat()">clear chat</button>
+  <!-- ROUTES TAB -->
+  <div x-show="tab==='routes'">
+    <div class="panel">
+      <h2>Add route</h2>
+      <div class="form-grid">
+        <div><label>Match</label>
+          <select class="field" x-model="newRoute.match_type">
+            <option>exact</option><option>prefix</option><option>regex</option>
+          </select>
+        </div>
+        <div><label>Pattern</label><input class="field" x-model="newRoute.pattern" placeholder="llama-3.3-70b"></div>
+        <div><label>Target provider</label>
+          <select class="field" x-model="newRoute.target_provider_id">
+            <template x-for="p in providers" :key="p.id"><option :value="p.id" x-text="p.name"></option></template>
+          </select>
+        </div>
+        <div><label>Rewrite model (opt)</label><input class="field" x-model="newRoute.target_model"></div>
+        <div><label>Priority</label><input class="field" type="number" x-model.number="newRoute.priority"></div>
+        <div style="display:flex;align-items:flex-end">
+          <button class="btn btn-primary" @click="createRoute()">+ Add route</button>
+        </div>
       </div>
-      <div class="chatwrap">
-        <div id="chat"></div>
-        <div class="inrow">
-          <textarea id="prompt" rows="1" placeholder="message…"></textarea>
-          <button class="btn" id="send" onclick="send()">send</button>
+    </div>
+    <div class="panel">
+      <h2>Routes <span class="count" x-text="routes.length"></span></h2>
+      <table>
+        <thead><tr>
+          <th>Priority</th><th>Match</th><th>Pattern</th><th>→ Provider</th><th>→ Model</th><th>Status</th><th></th>
+        </tr></thead>
+        <tbody>
+          <template x-for="r in routes" :key="r.id">
+            <tr>
+              <td class="mono" x-text="r.priority"></td>
+              <td><span class="badge badge-dim" x-text="r.match_type"></span></td>
+              <td class="mono" x-text="r.pattern"></td>
+              <td x-text="providerName(r.target_provider_id)"></td>
+              <td class="mono dim" x-text="r.target_model || '(pass-through)'"></td>
+              <td><span :class="r.enabled ? 'badge badge-green' : 'badge badge-dim'" x-text="r.enabled ? 'on' : 'off'"></span></td>
+              <td class="actions">
+                <button class="btn btn-sm" @click="toggleRoute(r)" x-text="r.enabled ? 'disable' : 'enable'"></button>
+                <button class="btn btn-sm btn-danger" @click="deleteRoute(r)">del</button>
+              </td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- CLIENTS TAB -->
+  <div x-show="tab==='clients'">
+    <div class="panel">
+      <h2>Add client</h2>
+      <div class="form-grid">
+        <div><label>Name</label><input class="field" x-model="newClient.name" placeholder="my-app"></div>
+        <div><label>RPM</label><input class="field" type="number" x-model.number="newClient.rpm"></div>
+        <div><label>Monthly budget ($)</label><input class="field" type="number" x-model.number="newClient.monthly_budget_usd" placeholder="unlimited"></div>
+        <div style="display:flex;align-items:flex-end">
+          <button class="btn btn-primary" @click="createClient()">+ Generate key</button>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Clients <span class="count" x-text="clients.length"></span></h2>
+      <table>
+        <thead><tr>
+          <th>Name</th><th>Key</th><th>RPM</th><th>Budget</th><th>Status</th><th></th>
+        </tr></thead>
+        <tbody>
+          <template x-for="c in clients" :key="c.id">
+            <tr>
+              <td><strong x-text="c.name"></strong></td>
+              <td class="mono" x-text="c.secret_masked"></td>
+              <td class="mono" x-text="c.rpm"></td>
+              <td class="mono dim" x-text="c.monthly_budget_usd ? '$'+c.monthly_budget_usd : '∞'"></td>
+              <td><span :class="c.enabled ? 'badge badge-green' : 'badge badge-dim'" x-text="c.enabled ? 'on' : 'off'"></span></td>
+              <td class="actions">
+                <button class="btn btn-sm" @click="toggleClient(c)" x-text="c.enabled ? 'disable' : 'enable'"></button>
+                <button class="btn btn-sm btn-danger" @click="deleteClient(c)">del</button>
+              </td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- USAGE TAB -->
+  <div x-show="tab==='usage'">
+    <div class="stat-grid">
+      <div class="stat"><div class="stat-label">Requests (30d)</div><div class="stat-value" x-text="usageTotal('requests')"></div></div>
+      <div class="stat"><div class="stat-label">Tokens (30d)</div><div class="stat-value" x-text="usageTotal('tokens_in_out')"></div></div>
+      <div class="stat"><div class="stat-label">Cost (30d)</div><div class="stat-value">$<span x-text="usageTotal('cost')"></span></div></div>
+    </div>
+    <div class="panel" style="margin-top:16px">
+      <h2>By model</h2>
+      <table>
+        <thead><tr><th>Model</th><th>Provider</th><th>Requests</th><th>Tokens</th><th>Cost</th></tr></thead>
+        <tbody>
+          <template x-for="r in usageByModel" :key="r.model+r.provider">
+            <tr>
+              <td class="mono" x-text="r.model"></td>
+              <td class="dim" x-text="r.provider || '—'"></td>
+              <td class="mono" x-text="r.requests"></td>
+              <td class="mono" x-text="fmtN(r.tokens)"></td>
+              <td class="mono">$<span x-text="Number(r.cost_usd).toFixed(4)"></span></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+    <div class="panel">
+      <h2>By client</h2>
+      <table>
+        <thead><tr><th>Client</th><th>Requests</th><th>Tokens</th><th>Cost</th></tr></thead>
+        <tbody>
+          <template x-for="r in usageByClient" :key="r.id">
+            <tr>
+              <td x-text="r.name"></td>
+              <td class="mono" x-text="r.requests"></td>
+              <td class="mono" x-text="fmtN(r.tokens)"></td>
+              <td class="mono">$<span x-text="Number(r.cost_usd).toFixed(4)"></span></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+    <div class="panel">
+      <h2>Recent requests</h2>
+      <table>
+        <thead><tr><th>Time</th><th>Model</th><th>Status</th><th>Tokens</th><th>Latency</th><th>Cost</th></tr></thead>
+        <tbody>
+          <template x-for="e in usageRecent" :key="e.id">
+            <tr>
+              <td class="mono dim" x-text="new Date(e.created_at).toLocaleTimeString()"></td>
+              <td class="mono" x-text="e.upstream_model"></td>
+              <td><span :class="e.status_code<400 ? 'badge badge-green' : 'badge badge-red'" x-text="e.status_code"></span></td>
+              <td class="mono" x-text="(e.tokens_in||0)+'/'+(e.tokens_out||0)"></td>
+              <td class="mono dim" x-text="e.latency_ms+'ms'"></td>
+              <td class="mono">$<span x-text="Number(e.cost_usd).toFixed(4)"></span></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- LIVE TAB -->
+  <div x-show="tab==='live'">
+    <template x-for="pool in liveData" :key="pool.provider_id">
+      <div class="panel">
+        <h2><span x-text="pool.provider_name"></span> <span class="badge badge-dim" x-text="pool.adapter_type"></span></h2>
+        <table>
+          <thead><tr><th>Key</th><th>RPM usage</th><th>RPD usage</th><th>Weight</th><th>Cooldown</th></tr></thead>
+          <tbody>
+            <template x-for="k in pool.keys" :key="k.key_id">
+              <tr>
+                <td class="mono" x-text="k.label"></td>
+                <td>
+                  <div style="display:flex;gap:8px;align-items:center">
+                    <div class="bar" style="width:100px"><div class="bar-fill" :class="{hot: k.rpm_used/k.rpm_limit > .8}" :style="`width:${Math.min(100, 100*k.rpm_used/k.rpm_limit)}%`"></div></div>
+                    <span class="mono" x-text="`${k.rpm_used}/${k.rpm_limit}`"></span>
+                  </div>
+                </td>
+                <td class="mono" x-text="k.rpd_limit ? `${k.rpd_used}/${k.rpd_limit}` : '—'"></td>
+                <td class="mono" x-text="k.weight"></td>
+                <td :class="k.cooldown_remaining > 0 ? 'mono badge-red' : 'mono dim'" x-text="k.cooldown_remaining > 0 ? `${k.cooldown_remaining}s` : '—'"></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+    </template>
+  </div>
+
+  <!-- PLAYGROUND TAB -->
+  <div x-show="tab==='playground'">
+    <div class="panel">
+      <h2>Playground</h2>
+      <div class="playground">
+        <div class="chat-area">
+          <div class="chat-log">
+            <template x-for="(m,i) in chatMsgs" :key="i">
+              <div class="chat-msg" :class="m.role">
+                <strong x-text="m.role+': '"></strong>
+                <span x-text="m.content"></span>
+              </div>
+            </template>
+          </div>
+          <div class="chat-input">
+            <input class="field" x-model="chatInput" @keydown.enter="sendChat()" placeholder="type…">
+            <button class="btn btn-primary" @click="sendChat()">send</button>
+          </div>
+        </div>
+        <div>
+          <label>Client key</label>
+          <select class="field" x-model="playClient">
+            <template x-for="c in clients" :key="c.id"><option :value="c.secret_masked" x-text="c.name+' ('+c.secret_masked+')'"></option></template>
+          </select>
+          <p class="dim mono" style="font-size:10px;margin:6px 0 12px">Paste raw key to actually send (mask shown above is not usable).</p>
+          <label>Raw key</label>
+          <input class="field" type="password" x-model="playRawKey" placeholder="gw_…">
+          <label style="margin-top:12px">Model</label>
+          <select class="field" x-model="playModel">
+            <template x-for="m in playModels" :key="m.id"><option :value="m.id" x-text="m.id"></option></template>
+          </select>
         </div>
       </div>
     </div>
   </div>
 </main>
 
+<!-- KEYS MODAL -->
+<div class="modal" x-show="keysModal" x-cloak @click.self="keysModal=null">
+  <div class="modal-body" x-show="keysModal">
+    <h3 x-text="`Keys for ${keysModal?.name}`"></h3>
+    <table>
+      <thead><tr><th>Label</th><th>Key</th><th>RPM</th><th>RPD</th><th>Weight</th><th></th></tr></thead>
+      <tbody>
+        <template x-for="k in providerKeys" :key="k.id">
+          <tr>
+            <td class="mono" x-text="k.label || '—'"></td>
+            <td class="mono dim" x-text="k.secret_masked"></td>
+            <td class="mono" x-text="k.rpm"></td>
+            <td class="mono" x-text="k.rpd || '—'"></td>
+            <td class="mono" x-text="k.weight"></td>
+            <td><button class="btn btn-sm btn-danger" @click="deleteKey(k)">del</button></td>
+          </tr>
+        </template>
+      </tbody>
+    </table>
+    <hr style="border-color:var(--border);margin:16px 0">
+    <h3>Add key</h3>
+    <div class="form-grid">
+      <div><label>Label</label><input class="field" x-model="newKey.label" placeholder="personal"></div>
+      <div><label>Secret</label><input class="field" type="password" x-model="newKey.secret" placeholder="sk-…"></div>
+      <div><label>RPM</label><input class="field" type="number" x-model.number="newKey.rpm"></div>
+      <div><label>RPD</label><input class="field" type="number" x-model.number="newKey.rpd" placeholder="—"></div>
+      <div><label>Weight</label><input class="field" type="number" x-model.number="newKey.weight"></div>
+    </div>
+    <div class="actions" style="margin-top:12px">
+      <button class="btn" @click="keysModal=null">close</button>
+      <button class="btn btn-primary" @click="createKey()">+ Add</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODELS MODAL -->
+<div class="modal" x-show="modelsModal" x-cloak @click.self="modelsModal=null">
+  <div class="modal-body" x-show="modelsModal">
+    <h3 x-text="`Models for ${modelsModal?.name}`"></h3>
+    <table>
+      <thead><tr><th>Name</th><th>Cost in/out</th><th>Ctx</th><th></th></tr></thead>
+      <tbody>
+        <template x-for="m in providerModels" :key="m.id">
+          <tr>
+            <td class="mono" x-text="m.name"></td>
+            <td class="mono dim" x-text="m.cost_input_per_1k+' / '+m.cost_output_per_1k"></td>
+            <td class="mono dim" x-text="m.context_window || '—'"></td>
+            <td><button class="btn btn-sm btn-danger" @click="deleteModel(m)">del</button></td>
+          </tr>
+        </template>
+      </tbody>
+    </table>
+    <hr style="border-color:var(--border);margin:16px 0">
+    <h3>Add model</h3>
+    <div class="form-grid">
+      <div><label>Name</label><input class="field" x-model="newModel.name" placeholder="llama-3.3-70b"></div>
+      <div><label>Cost in / 1k</label><input class="field" type="number" step="0.000001" x-model="newModel.cost_input_per_1k"></div>
+      <div><label>Cost out / 1k</label><input class="field" type="number" step="0.000001" x-model="newModel.cost_output_per_1k"></div>
+      <div><label>Context</label><input class="field" type="number" x-model.number="newModel.context_window"></div>
+    </div>
+    <div class="actions" style="margin-top:12px">
+      <button class="btn" @click="modelsModal=null">close</button>
+      <button class="btn btn-primary" @click="createModel()">+ Add</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" :class="toast.kind" x-show="toast.msg" x-transition x-text="toast.msg"></div>
+
 <script>
-const $=id=>document.getElementById(id);
-let key=localStorage.getItem('gw_key')||'';
-$('gwkey').value=key;
-$('gwkey').addEventListener('change',()=>{key=$('gwkey').value.trim();localStorage.setItem('gw_key',key);refresh();loadModels();});
+function app() {
+  return {
+    tabs: ['providers','routes','clients','usage','live','playground'],
+    tab: localStorage.getItem('gw_tab') || 'providers',
+    token: localStorage.getItem('gw_admin_token') || '',
+    tokenOk: false,
+    providers: [], routes: [], clients: [],
+    usageDaily: [], usageByModel: [], usageByClient: [], usageRecent: [],
+    liveData: [],
+    keysModal: null, providerKeys: [], newKey: {label:'',secret:'',rpm:30,rpd:null,weight:1},
+    modelsModal: null, providerModels: [], newModel: {name:'',cost_input_per_1k:0,cost_output_per_1k:0,context_window:null},
+    newProv: {name:'',adapter_type:'openai',base_url:'',cooldown_seconds:60,fallback_provider_id:''},
+    newRoute: {match_type:'exact',pattern:'',target_provider_id:'',target_model:'',priority:100},
+    newClient: {name:'',rpm:300,monthly_budget_usd:null},
+    chatMsgs: [], chatInput: '', playClient:'', playRawKey:'', playModel:'', playModels:[],
+    _liveTimer: null,
+    toast: {msg:'',kind:''},
 
-const H=()=>({'Authorization':'Bearer '+key,'Content-Type':'application/json'});
-const fmt=n=>n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e3?(n/1e3).toFixed(1)+'k':String(n??0);
+    async init() {
+      this.$watch('tab', v => { localStorage.setItem('gw_tab',v); this.loadTab(); if(v==='live')this.startLive();else this.stopLive() })
+      await this.loadAll()
+      if (this.tab==='live') this.startLive()
+    },
 
-function show(v){
-  for(const t of ['dash','play']){
-    $('view-'+t).classList.toggle('active',t===v);
-    $('tab-'+t).classList.toggle('active',t===v);
-  }
-  if(v==='play'&&!$('model').options.length)loadModels();
-}
+    saveToken() { localStorage.setItem('gw_admin_token', this.token); this.loadAll() },
 
-/* ── dashboard ── */
-async function refresh(){
-  if(!key){$('conn').textContent='no key';$('conn').className='badge';return}
-  try{
-    const r=await fetch('/admin/stats',{headers:H()});
-    if(!r.ok)throw new Error(r.status);
-    renderStats(await r.json());
-    $('conn').textContent='connected';$('conn').className='badge ok';
-  }catch(e){
-    $('conn').textContent='auth failed';$('conn').className='badge err';
-  }
-}
-
-function renderStats(d){
-  const m=d.metrics,agg={requests:0,errors:0,rate_limited:0,fallbacks:0,tokens:0};
-  for(const p of Object.values(m.providers||{})){
-    agg.requests+=p.requests;agg.errors+=p.errors;agg.rate_limited+=p.rate_limited;
-    agg.fallbacks+=p.fallbacks;agg.tokens+=p.prompt_tokens+p.completion_tokens;
-  }
-  $('statrow').innerHTML=[
-    ['requests',fmt(agg.requests)],['errors',fmt(agg.errors)],
-    ['rate limited',fmt(agg.rate_limited)],['fallbacks',fmt(agg.fallbacks)],
-    ['tokens',fmt(agg.tokens)],['uptime',Math.floor(m.uptime_seconds/60)+'m'],
-  ].map(([l,v])=>`<div class="stat"><div class="label">${l}</div><div class="value">${v}</div></div>`).join('');
-
-  $('providers').innerHTML=Object.entries(d.providers).map(([name,p])=>{
-    const pm=m.providers[name];
-    const meta=pm?`${fmt(pm.requests)} req · ${pm.avg_latency_ms}ms avg`:'no traffic yet';
-    const keys=p.keys.map((k,i)=>{
-      const pct=Math.min(100,Math.round(k.rpm_used/k.rpm_limit*100));
-      const cool=k.cooldown_remaining>0?`<span class="cool">cooling ${k.cooldown_remaining}s</span>`:'';
-      const rpd=k.rpd_limit?` · ${fmt(k.rpd_used)}/${fmt(k.rpd_limit)} rpd`:'';
-      return `<div class="keyrow"><span class="kid">key ${i} ${k.key}</span>
-        <div class="bar"><i class="${pct>85?'hot':''}" style="width:${pct}%"></i></div>
-        <span class="knum">${k.rpm_used}/${k.rpm_limit} rpm${rpd}</span>${cool}</div>`;
-    }).join('');
-    const fall=p.fallback?`<span class="pfall">↳ fallback: ${p.fallback}</span>`:'';
-    return `<div class="pcard"><div class="phead"><span class="pname">${name}</span>
-      <span class="purl">${p.base_url}</span><span class="purl">· ${meta}</span>${fall}</div>${keys}</div>`;
-  }).join('')||'<div class="hint">no providers enabled — add keys to gateway.yaml</div>';
-
-  $('clients').querySelector('tbody').innerHTML=(d.clients||[]).map(c=>
-    `<tr><td>${c.name}</td><td>${c.key}</td><td>${c.rpm_used}</td><td>${c.rpm_limit}</td></tr>`).join('');
-  $('backend').textContent='limiter: '+d.backend;
-}
-
-async function reloadConfig(){
-  const r=await fetch('/admin/reload',{method:'POST',headers:H()});
-  alert(r.ok?'config reloaded':'reload failed: '+await r.text());
-  refresh();loadModels();
-}
-
-/* ── playground ── */
-let history=[];
-async function loadModels(){
-  if(!key)return;
-  try{
-    const r=await fetch('/v1/models',{headers:H()});
-    if(!r.ok)return;
-    const d=await r.json();
-    $('model').innerHTML=d.data.map(x=>`<option value="${x.id}">${x.id}</option>`).join('');
-  }catch(e){}
-}
-
-function addMsg(role,text){
-  const el=document.createElement('div');
-  el.className='msg '+role;el.textContent=text;
-  $('chat').appendChild(el);$('chat').scrollTop=1e9;
-  return el;
-}
-function clearChat(){history=[];$('chat').innerHTML='';}
-
-async function send(){
-  const text=$('prompt').value.trim();
-  if(!text||!key)return;
-  $('prompt').value='';addMsg('user',text);
-  history.push({role:'user',content:text});
-  const msgs=[...($('sys').value.trim()?[{role:'system',content:$('sys').value.trim()}]:[]),...history];
-  const el=addMsg('assistant','…');
-  $('send').disabled=true;
-  try{
-    const r=await fetch('/v1/chat/completions',{method:'POST',headers:H(),
-      body:JSON.stringify({model:$('model').value,messages:msgs,stream:true})});
-    if(!r.ok){el.className='msg err';el.textContent=await r.text();return}
-    const reader=r.body.getReader(),dec=new TextDecoder();
-    let buf='',out='';
-    while(true){
-      const {done,value}=await reader.read();
-      if(done)break;
-      buf+=dec.decode(value,{stream:true});
-      const lines=buf.split('\n');buf=lines.pop();
-      for(const line of lines){
-        if(!line.startsWith('data:'))continue;
-        const data=line.slice(5).trim();
-        if(data==='[DONE]')continue;
-        try{out+=JSON.parse(data).choices?.[0]?.delta?.content||'';}catch(e){}
+    async api(method, path, body) {
+      const opts = { method, headers: { 'Content-Type':'application/json' } }
+      if (this.token) opts.headers['Authorization'] = 'Bearer '+this.token
+      if (body) opts.body = JSON.stringify(body)
+      const r = await fetch('/admin'+path, opts)
+      this.tokenOk = r.status !== 401 && r.status !== 403
+      if (!r.ok && r.status !== 204) {
+        const t = await r.text()
+        this.notify(`${r.status} ${t}`,'error')
+        throw new Error(t)
       }
-      el.textContent=out||'…';$('chat').scrollTop=1e9;
-    }
-    history.push({role:'assistant',content:out});
-  }catch(e){el.className='msg err';el.textContent=String(e);}
-  finally{$('send').disabled=false;}
-}
-$('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();}});
+      return r.status===204 ? null : r.json()
+    },
 
-refresh();loadModels();
-setInterval(()=>{if($('view-dash').classList.contains('active'))refresh();},5000);
+    notify(msg,kind='success') {
+      this.toast = {msg, kind}
+      clearTimeout(this._toastTimer)
+      this._toastTimer = setTimeout(()=> this.toast={msg:'',kind:''}, 3500)
+    },
+
+    async loadAll() {
+      if (!this.token) return
+      try {
+        await Promise.all([this.loadProviders(), this.loadRoutes(), this.loadClients()])
+        if (this.tab === 'usage') await this.loadUsage()
+        if (this.tab === 'live') await this.loadLive()
+        if (this.tab === 'playground') await this.loadPlayModels()
+      } catch(e){}
+    },
+    async loadTab() {
+      if (this.tab==='usage') await this.loadUsage()
+      if (this.tab==='live') await this.loadLive()
+      if (this.tab==='playground') await this.loadPlayModels()
+    },
+    async loadProviders() { this.providers = await this.api('GET','/providers') || [] },
+    async loadRoutes() { this.routes = await this.api('GET','/routes') || [] },
+    async loadClients() { this.clients = await this.api('GET','/clients') || [] },
+    async loadUsage() {
+      const [daily, byModel, byClient, recent] = await Promise.all([
+        this.api('GET','/usage/daily?days=30'),
+        this.api('GET','/usage/by_model?days=30'),
+        this.api('GET','/usage/by_client?days=30'),
+        this.api('GET','/usage/recent?limit=50'),
+      ])
+      this.usageDaily = daily||[]; this.usageByModel = byModel||[]
+      this.usageByClient = byClient||[]; this.usageRecent = recent||[]
+    },
+    async loadLive() { this.liveData = await this.api('GET','/live/pools') || [] },
+    async loadPlayModels() { this.playModels = await (await fetch('/v1/models')).json().then(r=>r.data||[]) },
+    startLive() { this.loadLive(); this._liveTimer = setInterval(()=>this.loadLive(), 4000) },
+    stopLive() { if (this._liveTimer) { clearInterval(this._liveTimer); this._liveTimer=null } },
+
+    providerName(id) { return this.providers.find(p=>p.id===id)?.name || '' },
+
+    async createProvider() {
+      const body = {...this.newProv}
+      if (!body.fallback_provider_id) delete body.fallback_provider_id
+      await this.api('POST','/providers', body)
+      this.newProv = {name:'',adapter_type:'openai',base_url:'',cooldown_seconds:60,fallback_provider_id:''}
+      await this.loadProviders(); this.notify('provider added')
+    },
+    async toggleProvider(p) { await this.api('PATCH','/providers/'+p.id,{enabled:!p.enabled}); await this.loadProviders() },
+    async deleteProvider(p) {
+      if (!confirm(`Delete provider ${p.name} and all its keys/models?`)) return
+      await this.api('DELETE','/providers/'+p.id); await this.loadProviders()
+    },
+
+    async openKeys(p) { this.keysModal = p; this.providerKeys = await this.api('GET',`/providers/${p.id}/keys`) || [] },
+    async createKey() {
+      const created = await this.api('POST',`/providers/${this.keysModal.id}/keys`, this.newKey)
+      // show the raw secret exactly once
+      alert(`Key added. Raw secret (save now):\n${created.secret}\n\nThis will never be shown again.`)
+      this.newKey = {label:'',secret:'',rpm:30,rpd:null,weight:1}
+      await this.openKeys(this.keysModal)
+    },
+    async deleteKey(k) {
+      if (!confirm('Delete this key?')) return
+      await this.api('DELETE',`/providers/${k.provider_id}/keys/${k.id}`)
+      await this.openKeys(this.keysModal)
+    },
+
+    async openModels(p) { this.modelsModal = p; this.providerModels = await this.api('GET',`/providers/${p.id}/models`) || [] },
+    async createModel() {
+      await this.api('POST',`/providers/${this.modelsModal.id}/models`, this.newModel)
+      this.newModel = {name:'',cost_input_per_1k:0,cost_output_per_1k:0,context_window:null}
+      await this.openModels(this.modelsModal)
+    },
+    async deleteModel(m) {
+      if (!confirm('Delete this model?')) return
+      await this.api('DELETE',`/providers/${m.provider_id}/models/${m.id}`)
+      await this.openModels(this.modelsModal)
+    },
+
+    async createRoute() {
+      const b = {...this.newRoute}
+      if (!b.target_model) delete b.target_model
+      await this.api('POST','/routes', b)
+      this.newRoute = {match_type:'exact',pattern:'',target_provider_id:'',target_model:'',priority:100}
+      await this.loadRoutes()
+    },
+    async toggleRoute(r) { await this.api('PATCH','/routes/'+r.id,{enabled:!r.enabled}); await this.loadRoutes() },
+    async deleteRoute(r) { if (!confirm('Delete route?')) return; await this.api('DELETE','/routes/'+r.id); await this.loadRoutes() },
+
+    async createClient() {
+      const created = await this.api('POST','/clients', this.newClient)
+      alert(`Client created. API key (save now):\n${created.secret}\n\nThis will never be shown again.`)
+      this.newClient = {name:'',rpm:300,monthly_budget_usd:null}
+      await this.loadClients()
+    },
+    async toggleClient(c) { await this.api('PATCH','/clients/'+c.id,{enabled:!c.enabled}); await this.loadClients() },
+    async deleteClient(c) { if (!confirm('Delete client?')) return; await this.api('DELETE','/clients/'+c.id); await this.loadClients() },
+
+    usageTotal(kind) {
+      if (kind==='requests') return this.usageDaily.reduce((s,r)=>s+Number(r.requests),0)
+      if (kind==='tokens_in_out') return this.fmtN(this.usageDaily.reduce((s,r)=>s+Number(r.tokens_in)+Number(r.tokens_out),0))
+      if (kind==='cost') return this.usageDaily.reduce((s,r)=>s+Number(r.cost_usd),0).toFixed(4)
+      return 0
+    },
+    fmtN(n) { if (!n) return '0'; if (n>1e6) return (n/1e6).toFixed(1)+'M'; if (n>1e3) return (n/1e3).toFixed(1)+'k'; return String(n) },
+
+    async sendChat() {
+      if (!this.chatInput || !this.playRawKey || !this.playModel) return
+      this.chatMsgs.push({role:'user', content: this.chatInput})
+      const msgs = this.chatMsgs.map(m=>({role:m.role, content:m.content}))
+      const input = this.chatInput; this.chatInput = ''
+      try {
+        const r = await fetch('/v1/chat/completions', {
+          method: 'POST',
+          headers: {'Content-Type':'application/json', 'Authorization':'Bearer '+this.playRawKey},
+          body: JSON.stringify({model: this.playModel, messages: msgs}),
+        })
+        const j = await r.json()
+        const content = j.choices?.[0]?.message?.content || JSON.stringify(j)
+        this.chatMsgs.push({role:'assistant', content})
+      } catch(e){ this.chatMsgs.push({role:'assistant', content: 'error: '+e.message}) }
+    },
+  }
+}
 </script>
 </body>
 </html>
