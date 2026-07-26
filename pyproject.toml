@@ -1,7 +1,7 @@
 [project]
 name = "llm-gateway"
-version = "0.2.0"
-description = "OpenAI-compatible LLM proxy with key rotation, rate limiting and multi-provider failover"
+version = "0.3.0"
+description = "OpenAI-compatible LLM proxy with key rotation, rate limiting, multi-provider failover, and a DB-backed admin UI"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -10,4 +10,9 @@ dependencies = [
     "uvicorn[standard]>=0.47.0",
     "pyyaml>=6.0",
     "redis>=5.0",
+    "sqlmodel>=0.0.22",
+    "alembic>=1.13",
+    "asyncpg>=0.30",
+    "psycopg2-binary>=2.9",
+    "pydantic-settings>=2.6",
 ]
