@@ -2,11 +2,17 @@ FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim
 
 WORKDIR /app
 
-COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-dev --no-install-project
+# libpq for psycopg2, gcc for any wheel with C extensions
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libpq5 gcc libpq-dev python3-dev \
+ && rm -rf /var/lib/apt/lists/*
+
+COPY pyproject.toml ./
+# Regenerate the lockfile because dependencies changed (sqlmodel, asyncpg,
+# psycopg2-binary, alembic, pydantic-settings).
+RUN uv lock && uv sync --no-dev --no-install-project
 
 COPY llm_gateway/ ./llm_gateway/
-COPY gateway.yaml.example ./
 
 EXPOSE 8000
 # WORKERS>1 requires REDIS_URL so rate-limit state is shared across processes.

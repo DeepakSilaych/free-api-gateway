@@ -1,28 +1,28 @@
+# Local dev — spin up gateway + postgres + redis.
+# Prod deploys are managed by Dokploy (see README).
 services:
-  gateway:
-    build: .
-    container_name: llm-gateway
-    ports:
-      - "4300:8000"
-    env_file: .env
+  postgres:
+    image: postgres:16-alpine
     environment:
-      REDIS_URL: redis://redis:6379/0
-      WORKERS: 4
-    volumes:
-      - ./gateway.yaml:/app/gateway.yaml:ro
-    depends_on:
-      redis:
-        condition: service_healthy
-    restart: unless-stopped
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+      POSTGRES_USER: gw
+      POSTGRES_PASSWORD: gw
+      POSTGRES_DB: llmgateway
+    ports: ["5432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
 
   redis:
     image: redis:7-alpine
-    container_name: llm-gateway-redis
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 5
-    restart: unless-stopped
+    ports: ["6379:6379"]
+
+  gateway:
+    build: .
+    ports: ["8000:8000"]
+    environment:
+      GATEWAY_DATABASE_URL: postgresql+asyncpg://gw:gw@postgres:5432/llmgateway
+      GATEWAY_REDIS_URL: redis://redis:6379/0
+      GATEWAY_ADMIN_TOKEN: dev-token-change-me
+      WORKERS: "1"
+    depends_on: [postgres, redis]
+
+volumes:
+  pgdata:
