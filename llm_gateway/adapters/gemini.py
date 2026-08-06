@@ -65,6 +65,19 @@ class GeminiAdapter(ProviderAdapter):
             gen_config["topP"] = req.top_p
         if req.stop is not None:
             gen_config["stopSequences"] = [req.stop] if isinstance(req.stop, str) else req.stop
+        # 2.5+/3.x "thinking" models burn max_tokens on internal reasoning by
+        # default, often leaving zero budget for the actual answer
+        # (finishReason=MAX_TOKENS with empty text). Disable thinking unless
+        # the caller explicitly asked for a reasoning budget via extra.
+        # thinkingConfig only exists on 2.5+ models — sending it to 1.x/2.0
+        # would be a no-op at best, so scope the default to models that
+        # support it.
+        supports_thinking_field = any(v in upstream_model for v in ("2.5", "3.", "flash-latest", "pro-latest"))
+        thinking_budget = req.extra.get("thinking_budget") if req.extra else None
+        if thinking_budget is not None:
+            gen_config["thinkingConfig"] = {"thinkingBudget": thinking_budget}
+        elif supports_thinking_field:
+            gen_config["thinkingConfig"] = {"thinkingBudget": 0}
         if gen_config:
             payload["generationConfig"] = gen_config
 
